@@ -1,0 +1,7 @@
+{
+  "name": "tech_research_report_generator",
+  "version": "1.0.0",
+  "description": "Performs deep technical research on a given topic, analyzes data via script, and generates a structured report with metadata.",
+  "entrypoint": "main_workflow.yaml",
+  "author": "Test Agent"
+}

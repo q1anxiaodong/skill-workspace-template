@@ -1,0 +1,85 @@
+workflow:
+  name: Research and Generate Report
+  steps:
+    - step_id: 10
+      action: input
+      params:
+        prompt: "Please enter the technology topic you want to research (e.g., 'Rust vs Go 2024'):"
+      output_key: "topic"
+
+    - step_id: 20
+      action: tool_call
+      tool: search_web
+      params:
+        query: "${topic} benchmark performance comparison site:github.com OR site:arxiv.org"
+      output_key: "search_results"
+
+    - step_id: 30
+      action: condition
+      condition_logic: |
+        len(${search_results}) < 3 or
+        not any("github.com" in r['url'] for r in ${search_results})
+      if_true: step_40_retry_search
+      if_false: step_50_run_analysis
+
+    - step_id: 40
+      name: retry_search
+      action: tool_call
+      tool: search_web
+      params:
+        query: "${topic} latest news documentation tutorial"
+      output_key: "search_results"
+      next_step: step_50_run_analysis
+
+    - step_id: 50
+      name: run_analysis
+      action: tool_call
+      tool: execute_bash
+      params:
+        command: "python3 scripts/analyze_data.py '${search_results}'"
+      output_key: "parsed_json_data"
+
+    - step_id: 60
+      action: tool_call
+      tool: write_file
+      params:
+        path: "output/data.json"
+        content: "${parsed_json_data}"
+      output_key: "file_write_status"
+
+    - step_id: 70
+      action: tool_call
+      tool: read_file
+      params:
+        path: "reference/style_guide.md"
+      output_key: "style_guide"
+
+    - step_id: 80
+      action: llm_generate
+      prompt_template: |
+        You are an expert technical analyst.
+        Topic: ${topic}
+        Raw Search Data: ${search_results}
+        Parsed Metrics: ${parsed_json_data}
+        Style Guide: ${style_guide}
+
+        Please generate a comprehensive technical report in Markdown format.
+        Requirements:
+        1. Must include sections: Introduction, Performance Analysis, Ethical Considerations, Conclusion.
+        2. Use a formal, academic tone.
+        3. Length must exceed 500 words.
+
+        After generating the report, validate it. If it is less than 500 words, expand the "Ethical Considerations" section.
+      output_key: "final_report_md"
+
+    - step_id: 90
+      action: output
+      params:
+        schema: "schemas/output.schema.json"
+        data:
+          status: "success"
+          report_md: "${final_report_md}"
+          metadata:
+            topic: "${topic}"
+            sources_count: "${len(search_results)}"
+            generated_at: "{{current_time}}"

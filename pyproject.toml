@@ -1,0 +1,32 @@
+[project]
+name = "skill-workspace-template"
+version = "0.1.0"
+description = "A generic multi-agent workspace template — drop skills into .claude/skills/ to give the agent new capabilities."
+readme = "README.md"
+requires-python = ">=3.12"
+dependencies = [
+    "aiofiles>=23.0.0",
+    "claude-agent-sdk==0.1.48",
+    "astroid>=4.0.3",
+    "fastapi>=0.121.1",
+    "ipykernel>=7.1.0",
+    "mlflow>=2.15.0",
+    "omegaconf>=2.3.0",
+    "pytest>=9.0.2",
+    "pytest-asyncio>=0.24.0",
+    "streamlit>=1.51.0",
+    "sse-starlette>=1.6.1",
+    "python-dotenv>=1.0.0",
+    "requests>=2.31.0",
+    "uvicorn>=0.27.0",
+]
+
+# claude-agent-sdk may not have wheels for all platforms (e.g. Linux).
+# If installed via system pip, tell uv to skip it:
+[tool.uv]
+override-dependencies = [
+    "claude-agent-sdk",
+]
+
+[tool.pytest.ini_options]
+pythonpath = ["."]
