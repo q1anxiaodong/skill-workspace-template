@@ -62,8 +62,9 @@ def main():
         "max_steps": args.max_steps,
     }
 
+    report = evaluator.evaluate(config)
+
     if args.json:
-        report = evaluator.evaluate(config)
         output = {
             "trace_path": report.trace_path,
             "session_id": report.session_id,
@@ -90,8 +91,9 @@ def main():
     else:
         print(evaluator.print_report(config))
 
-    # Exit with non-zero if assertions failed
-    sys.exit(0)
+    # Exit with non-zero if any hard assertion failed
+    if not report.all_passed:
+        sys.exit(1)
 
 
 if __name__ == "__main__":
