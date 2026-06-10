@@ -30,6 +30,7 @@ from claude_agent_sdk.types import (
 from src.agents.agent_runner import build_options, run_turn
 from src.agents.skill_tracer import SkillTracer
 from src.config import load_agent_config
+from src.eval.skill_evaluator import SkillTraceEvaluator
 
 load_dotenv()
 
@@ -220,6 +221,11 @@ def render_trace_panel(tracer: SkillTracer | None) -> None:
                 for step in trace.standalone_steps:
                     _render_step(step)
 
+        st.markdown("---")
+
+        # Evaluate section
+        _render_eval_section(tracer)
+
 
 def _render_step(step) -> None:
     """Render a single tool call step row."""
@@ -253,6 +259,46 @@ def _render_step(step) -> None:
                     st.text(response_str)
             else:
                 st.caption("(no output)")
+
+
+def _render_eval_section(tracer: SkillTracer) -> None:
+    """Render the evaluation section inside the debug trace panel."""
+    if not tracer or not tracer.output_path.exists():
+        return
+
+    if st.button("Evaluate Trace", key=f"eval_{id(tracer)}"):
+        with st.spinner("Running assertions..."):
+            evaluator = SkillTraceEvaluator(tracer.output_path)
+            report = evaluator.evaluate()
+
+        st.markdown("### Assertion Results")
+
+        # Skill-level results
+        for sr in report.skill_results:
+            passed_str = f"{sr.passed_count}/{sr.passed_count + sr.failed_count}"
+            status = "green" if sr.passed else "red"
+            st.markdown(f"**{sr.skill_name}**: :{status}[{passed_str} passed]")
+            for a in sr.assertions:
+                icon = ":white_check_mark:" if a.passed else ":x:"
+                color = "green" if a.passed else "red"
+                st.markdown(f"- {icon} :{color}[{a.name}] — {a.detail}")
+
+        # Session summary
+        st.markdown("**Session-level:**")
+        for a in report.summary:
+            icon = ":white_check_mark:" if a.passed else ":x:"
+            color = "green" if a.passed else "red"
+            st.markdown(f"- {icon} :{color}[{a.name}] — {a.detail}")
+
+        # Overall
+        st.markdown("---")
+        if report.all_passed:
+            st.success(f"All {report.total_assertions} assertions passed")
+        else:
+            st.error(
+                f"{report.passed_assertions}/{report.total_assertions} assertions passed "
+                f"— {report.total_assertions - report.passed_assertions} failed"
+            )
 
 
 def _summarize_input(tool_input: dict, tool_name: str) -> str:
