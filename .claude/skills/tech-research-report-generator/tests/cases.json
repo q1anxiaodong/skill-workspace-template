@@ -1,0 +1,20 @@
+{
+  "skill": "tech-research-report-generator",
+  "cases": [
+    {
+      "name": "报告内容忠实",
+      "description": "报告不应编造检索数据中不存在的事实",
+      "assertions": [
+        {"type": "faithfulness", "threshold": 0.7},
+        {"type": "answer_relevancy", "threshold": 0.6}
+      ]
+    },
+    {
+      "name": "结构完整性",
+      "description": "报告必须包含引言、性能分析、伦理考量和结论四个章节",
+      "assertions": [
+        {"type": "contains_sections", "sections": ["引言", "性能分析", "伦理考量", "结论"]}
+      ]
+    }
+  ]
+}

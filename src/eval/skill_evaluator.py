@@ -271,14 +271,25 @@ class SkillTraceEvaluator:
         evaluator = SkillTraceEvaluator("traces/skill_trace.json")
         report = evaluator.evaluate(config={"max_duration_seconds": 60})
         print(report.all_passed)
+
+        # With LLM-powered test cases:
+        evaluator = SkillTraceEvaluator(
+            "traces/skill_trace.json",
+            test_cases_path=".claude/skills/xxx/tests/cases.json",
+        )
     """
 
-    def __init__(self, trace_path: str | Path):
+    def __init__(
+        self,
+        trace_path: str | Path,
+        test_cases_path: str | Path | None = None,
+    ):
         self.trace_path = Path(trace_path)
         if not self.trace_path.exists():
             raise FileNotFoundError(f"Trace file not found: {self.trace_path}")
         with open(self.trace_path, "r", encoding="utf-8") as f:
             self.trace = json.load(f)
+        self.test_cases_path = test_cases_path
 
     def evaluate(self, config: dict | None = None) -> EvalReport:
         """
@@ -312,7 +323,7 @@ class SkillTraceEvaluator:
             name = se.get("skill_name", "unknown")
             skill_results[name] = SkillEvalResult(skill_name=name)
 
-        # Run each assertion
+        # ── Phase 1: Hard assertions (structural checks) ──
         for assertion_name, assertion_fn in _assertion_registry.items():
             try:
                 result = assertion_fn(self.trace, cfg)
@@ -323,13 +334,10 @@ class SkillTraceEvaluator:
                     detail=f"Assertion error: {e}",
                 )
 
-            # Single results → session summary
             if isinstance(result, AssertionResult):
                 report.summary.append(result)
-            # List results → per-skill
             elif isinstance(result, list):
                 for r in result:
-                    # Extract skill name from assertion name pattern "[skill_name] ..."
                     for skill_name in skill_results:
                         if skill_name in r.name:
                             skill_results[skill_name].assertions.append(r)
@@ -337,8 +345,74 @@ class SkillTraceEvaluator:
                     else:
                         report.summary.append(r)
 
+        # ── Phase 2: Test-case driven assertions ──
+        if self.test_cases_path:
+            test_cases = self._load_test_cases()
+            if test_cases:
+                self._run_test_case_assertions(test_cases, skill_results, report)
+
         report.skill_results = list(skill_results.values())
         return report
+
+    def _load_test_cases(self) -> dict | None:
+        """Load test cases from JSON file."""
+        try:
+            from src.eval.llm_evaluator import load_test_cases
+            return load_test_cases(str(self.test_cases_path))
+        except Exception as e:
+            logger.warning(f"Failed to load test cases: {e}")
+            return None
+
+    def _run_test_case_assertions(
+        self,
+        test_cases: dict,
+        skill_results: dict[str, SkillEvalResult],
+        report: EvalReport,
+    ) -> None:
+        """Run assertions defined in test cases against the trace."""
+        from src.eval.llm_evaluator import run_test_case_assertions
+
+        skill_name = test_cases.get("skill", "")
+        cases = test_cases.get("cases", [])
+
+        if not cases:
+            report.summary.append(
+                AssertionResult(
+                    name="Test Cases",
+                    passed=True,
+                    detail="No test cases defined — skipping",
+                    severity="soft",
+                )
+            )
+            return
+
+        # Ensure per-skill result exists
+        if skill_name and skill_name not in skill_results:
+            skill_results[skill_name] = SkillEvalResult(skill_name=skill_name)
+
+        for case_def in cases:
+            results = run_test_case_assertions(
+                self.trace,
+                case_def,
+                skill_name=skill_name,
+            )
+
+            # Route results to the right skill
+            target = skill_results.get(skill_name)
+            for r in results:
+                if target is not None:
+                    target.assertions.append(r)
+                else:
+                    report.summary.append(r)
+
+        report.summary.append(
+            AssertionResult(
+                name="Test Cases Loaded",
+                passed=True,
+                detail=f"Ran {len(cases)} test case(s) for skill '{skill_name}'",
+                severity="soft",
+            )
+        )
 
     def print_report(self, config: dict | None = None) -> str:
         """Evaluate and return a formatted text report."""

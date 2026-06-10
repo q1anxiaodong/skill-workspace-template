@@ -51,15 +51,15 @@ This file provides guidance to Claude Code when working with this repository.
 - **API 路径**：`AgentService(enable_skill_tracing=True)`（默认开启），trace 在流式响应结束时自动保存
 - **对 skill 开发者透明**：不需要修改任何 SKILL.md 或 skill 代码
 
-### Skill 执行评测（SkillTraceEvaluator）
-- **用途**：对 `skill_trace.json` 做程序性断言评测，无需 LLM 参与
-- **原理**：读取 SkillTracer 产生的 trace，执行注册的硬断言（执行完整性、步骤成功率、耗时阈值等）
-- **断言类型**：
-  - 会话级：是否有 skill 执行、有无孤儿调用、总耗时
-  - Skill 级：状态是否为 completed、所有 step 是否成功、步骤数范围、是否有输出
-- **CLI 入口**：`uv run python scripts/eval_trace.py <trace_path> [--json] [--max-duration 60]`
-- **Streamlit 集成**：Debug Trace 面板底部 "Evaluate Trace" 按钮，点击后展示断言结果
-- **架构预留**：断言以 registry 模式注册，后续可无缝接入 DeepEval 的 LLM 软指标
+### Skill 执行评测（SkillTraceEvaluator + DeepEval）
+- **两层断言体系**：
+  - **硬断言**（无需 LLM）：执行完整性、步骤成功率、耗时阈值、章节检查、孤儿调用
+  - **软断言**（需要 LLM，via DeepEval）：Faithfulness（忠实度）、Answer Relevancy（相关性）
+- **测试用例**：放在 `.claude/skills/<skill-name>/tests/cases.json`，JSON 格式定义断言
+- **CLI 入口**：`uv run python scripts/eval_trace.py <trace_path> [--test-cases <path>] [--json]`，自动扫描 skill 目录下的测试用例
+- **Streamlit 集成**：Debug Trace 面板底部 "Evaluate Trace" 按钮，运行硬 + 软断言
+- **模型配置**：软断言默认使用 DeepSeek（`DEEPEVAL_API_KEY`/`DEEPEVAL_BASE_URL`），也可配 `OPENAI_API_KEY`
+- **断言注册**：`src/eval/skill_evaluator.py` 的 `@register_assertion` 和 `src/eval/llm_evaluator.py` 的 `_SOFT_ASSERTION_RUNNERS` dict，均可扩展
 
 ## 常用命令
 
@@ -101,8 +101,9 @@ uv run uvicorn main:app --host 0.0.0.0 --port 8000 --reload
 - `src/agents/skill_tracer.py` — Skill 执行追踪器（Hook 驱动，归组工具调用到 Skill 上下文）
 - `src/agents/tool_call_tracker.py` — 工具调用历史记录器
 - `src/agents/message_logger.py` — 消息日志记录器（JSONL 格式）
-- `src/eval/skill_evaluator.py` — Skill 执行评测器（断言注册 + 报告生成）
-- `scripts/eval_trace.py` — CLI 评测入口
+- `src/eval/skill_evaluator.py` — Skill 硬断言评测器（断言注册 + 报告生成）
+- `src/eval/llm_evaluator.py` — DeepEval 软断言集成（LLMTestCase 提取 + 指标运行）
+- `scripts/eval_trace.py` — CLI 评测入口（支持 --test-cases 和自动扫描）
 
 ## 代码风格
 
